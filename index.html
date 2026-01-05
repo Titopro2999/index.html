@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Avatar Anime Neutral - Como Kazuma</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; }
+        #input_video { position: absolute; visibility: hidden; }
+        #ui-container {
+            position: absolute; bottom: 20px; left: 50%;
+            transform: translateX(-50%); background: rgba(255,255,255,0.3);
+            padding: 15px; border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+    <video id="input_video" autoplay playsinline></video>
+    <div id="ui-container">
+        <button id="reset-btn">Resetear Avatar</button>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+
+    <script>
+        // Escena Three.js
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x88ccff); // Fondo celeste suave
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 3;
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Luces
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(0, 1, 2);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+
+        // Grupo para la cabeza
+        const headGroup = new THREE.Group();
+        scene.add(headGroup);
+
+        // Cabeza (esfera piel clara)
+        const headGeo = new THREE.SphereGeometry(1, 32, 32);
+        const headMat = new THREE.MeshPhongMaterial({ color: 0xffdbac }); // Color piel anime
+        const head = new THREE.Mesh(headGeo, headMat);
+        headGroup.add(head);
+
+        // Pelo castaño desordenado (como Kazuma)
+        const hairGeo = new THREE.SphereGeometry(1.05, 32, 32, 0, Math.PI * 2, 0, Math.PI / 1.8);
+        const hairMat = new THREE.MeshPhongMaterial({ color: 0x8B4513 }); // Castaño
+        const hair = new THREE.Mesh(hairGeo, hairMat);
+        hair.position.y = 0.1;
+        headGroup.add(hair);
+
+        // Ojos grandes anime (izq y der)
+        const eyeGeo = new THREE.SphereGeometry(0.2, 32, 32);
+        const eyeMat = new THREE.MeshPhongMaterial({ color: 0x000000 });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.4, 0.3, 0.8);
+        headGroup.add(leftEye);
+        const rightEye = leftEye.clone();
+        rightEye.position.x = 0.4;
+        headGroup.add(rightEye);
+
+        // Brillo ojos (blanco)
+        const pupilGeo = new THREE.SphereGeometry(0.08, 16, 16);
+        const pupilMat = new THREE.MeshPhongMaterial({ color: 0xffffff });
+        const leftPupil = new THREE.Mesh(pupilGeo, pupilMat);
+        leftPupil.position.set(-0.4, 0.35, 0.95);
+        headGroup.add(leftPupil);
+        const rightPupil = leftPupil.clone();
+        rightPupil.position.x = 0.4;
+        headGroup.add(rightPupil);
+
+        // Boca simple
+        const mouthGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.1, 32, 1, false, 0, Math.PI);
+        const mouthMat = new THREE.MeshPhongMaterial({ color: 0x000000 });
+        const mouth = new THREE.Mesh(mouthGeo, mouthMat);
+        mouth.rotation.x = Math.PI / 2;
+        mouth.position.set(0, -0.3, 0.8);
+        headGroup.add(mouth);
+
+        // MediaPipe FaceMesh
+        const videoElement = document.getElementById('input_video');
+        const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+        faceMesh.onResults(onResults);
+
+        const mpCamera = new Camera(videoElement, {
+            onFrame: async () => { await faceMesh.send({image: videoElement}); },
+            width: 640,
+            height: 480
+        });
+        mpCamera.start();
+
+        function onResults(results) {
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks[0]) {
+                const landmarks = results.multiFaceLandmarks[0];
+
+                // Rotación cabeza
+                const nose = landmarks[1];
+                const left = landmarks[234];
+                const right = landmarks[454];
+                const yaw = (left.x - right.x) * 5;
+                const pitch = (nose.y - (left.y + right.y)/2) * 8;
+                headGroup.rotation.y = yaw;
+                headGroup.rotation.x = -pitch;
+
+                // Boca abierta
+                const upperLip = landmarks[13];
+                const lowerLip = landmarks[14];
+                const mouthOpen = (upperLip.y - lowerLip.y) * 20;
+                mouth.scale.y = 0.5 + mouthOpen * 3;
+
+                // Parpadeo
+                const leftEyeUpper = landmarks[159];
+                const leftEyeLower = landmarks[145];
+                const blink = (leftEyeUpper.y - leftEyeLower.y) < 0.015;
+                leftEye.visible = !blink;
+                rightEye.visible = !blink;
+                leftPupil.visible = !blink;
+                rightPupil.visible = !blink;
+            }
+        }
+
+        // Animación
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Reset
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            headGroup.rotation.set(0, 0, 0);
+            mouth.scale.y = 0.5;
+            leftEye.visible = rightEye.visible = leftPupil.visible = rightPupil.visible = true;
+        });
+    </script>
+</body>
+</html>
